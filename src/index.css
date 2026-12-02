@@ -1,0 +1,59 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html,
+  body {
+    background-color: #ffffff;
+    color: #111111;
+    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    overflow-x: hidden;
+  }
+}
+
+.font-serif-editorial {
+  font-family: 'Bodoni Moda', Georgia, serif;
+}
+
+/* Subtle live runway breathing & poised sway for front hero */
+@keyframes runway-poise {
+  0%,
+  100% {
+    transform: translateY(0px) scale(1);
+  }
+  50% {
+    transform: translateY(-4px) scale(1.006);
+  }
+}
+
+.animate-runway-poise {
+  animation: runway-poise 5.5s ease-in-out infinite;
+}
+
+/* Thin editorial scrollbar for The Edit & Cart drawers */
+.editorial-scroll::-webkit-scrollbar {
+  width: 5px;
+}
+
+.editorial-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.editorial-scroll::-webkit-scrollbar-thumb {
+  background: #e2e2e2;
+  border-radius: 9999px;
+}
+
+.editorial-scroll::-webkit-scrollbar-thumb:hover {
+  background: #bdbdbd;
+}
+
+/* Hide horizontal scrollbar on compact filter bar */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
