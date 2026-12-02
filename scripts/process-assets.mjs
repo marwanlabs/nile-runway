@@ -17,7 +17,7 @@ fs.mkdirSync(PIECES_OUT, { recursive: true });
  * - Removes baked-in gray floor shadows in the bottom 13%.
  * - Removes tiny disconnected corner speckles via connected-component filtering.
  */
-async function cutoutStudioSmooth(srcPath, destPath) {
+async function cutoutStudioSmooth(srcPath, destPath, { preserveLightShoes = false } = {}) {
   const { data, info } = await sharp(srcPath)
     .ensureAlpha()
     .raw()
@@ -44,8 +44,9 @@ async function cutoutStudioSmooth(srcPath, destPath) {
     const chroma = maxC - minC;
     const lum = (r + g + b) / 3;
 
-    if (r >= 218 && g >= 218 && b >= 218 && chroma <= 18) return true;
-    if (y >= floorStartY && chroma <= 15 && lum >= 158) return true;
+    if (r >= 224 && g >= 224 && b >= 224 && chroma <= 16) return true;
+    if (!preserveLightShoes && y >= floorStartY && chroma <= 15 && lum >= 158) return true;
+    if (preserveLightShoes && y >= floorStartY && chroma <= 12 && lum >= 228) return true;
     return false;
   };
 
@@ -247,44 +248,24 @@ async function cropGarmentDetail(srcPath, destFile, region) {
 
 async function main() {
   const baseModels = [
-    ['look_01_hero_1796219561369.jpg', 'look-m1-hero.png'],
-    ['look_06_hero_1796219560748.jpg', 'look-b1-hero.png'],
-    ['look_06_walk_1796219596496.jpg', 'look-b1-walk.png'],
-    ['look_07_walk_1796219618801.jpg', 'look-b2-walk.png'],
-    ['look_11_hero_1796219598247.jpg', 'look-g1-hero.png'],
-    ['look_12_hero_1796219611983.jpg', 'look-g2-hero.png'],
-    ['look_13_hero_1796219623580.jpg', 'look-g3-hero.png'],
+    ['look_01_hero_1796219561369.jpg', 'look-m1-hero.png', { preserveLightShoes: false }],
+    ['look_m2_hero_1796230428656.jpg', 'look-m2-hero.png', { preserveLightShoes: false }],
+    ['look_m3_hero_1796236335646.jpg', 'look-m3-hero.png', { preserveLightShoes: false }],
+    ['look_m4_hero_1796236371594.jpg', 'look-m4-hero.png', { preserveLightShoes: true }],
+    ['look_m5_hero_1796236408896.jpg', 'look-m5-hero.png', { preserveLightShoes: false }],
+    ['look_06_hero_1796219560748.jpg', 'look-b1-hero.png', { preserveLightShoes: false }],
+    ['look_06_walk_1796219596496.jpg', 'look-b1-walk.png', { preserveLightShoes: false }],
+    ['look_07_walk_1796219618801.jpg', 'look-b2-walk.png', { preserveLightShoes: false }],
+    ['look_11_hero_1796219598247.jpg', 'look-g1-hero.png', { preserveLightShoes: false }],
+    ['look_12_hero_1796219611983.jpg', 'look-g2-hero.png', { preserveLightShoes: false }],
+    ['look_13_hero_1796219623580.jpg', 'look-g3-hero.png', { preserveLightShoes: false }],
   ];
 
-  for (const [src, dest] of baseModels) {
-    await cutoutStudioSmooth(path.join(ARTIFACT_DIR, src), path.join(MODELS_OUT, dest));
+  for (const [src, dest, opts] of baseModels) {
+    await cutoutStudioSmooth(path.join(ARTIFACT_DIR, src), path.join(MODELS_OUT, dest), opts);
   }
 
-  // 9 clean, photographic tonal studio editions (4 Men, 3 Boys, 2 Girls)
-  await createCleanEdition(path.join(MODELS_OUT, 'look-m1-hero.png'), path.join(MODELS_OUT, 'look-m2-hero.png'), {
-    brightness: 0.88,
-    saturation: 0.72,
-    linearA: 1.08,
-    linearB: -8,
-    flop: true,
-  });
-  await createCleanEdition(path.join(MODELS_OUT, 'look-m1-hero.png'), path.join(MODELS_OUT, 'look-m3-hero.png'), {
-    brightness: 0.92,
-    saturation: 0.85,
-    hue: -10,
-  });
-  await createCleanEdition(path.join(MODELS_OUT, 'look-m1-hero.png'), path.join(MODELS_OUT, 'look-m4-hero.png'), {
-    brightness: 0.95,
-    saturation: 0.88,
-    hue: 12,
-    flop: true,
-  });
-  await createCleanEdition(path.join(MODELS_OUT, 'look-m1-hero.png'), path.join(MODELS_OUT, 'look-m5-hero.png'), {
-    brightness: 1.03,
-    saturation: 1.15,
-    hue: -4,
-  });
-
+  // 5 temporary tonal studio editions for Kids (3 Boys, 2 Girls) until remaining quota resets
   await createCleanEdition(path.join(MODELS_OUT, 'look-b1-walk.png'), path.join(MODELS_OUT, 'look-b3-walk.png'), {
     brightness: 1.04,
     saturation: 1.12,
@@ -329,41 +310,68 @@ async function main() {
   });
 
   const pieces = [
-    ['cream_blazer_1796219559668.jpg', 'cream-blazer.png'],
+    ['cream_blazer_1796219559668.jpg', 'm1-blazer.png'],
+    ['suede_loafers_1796219600019.jpg', 'm1-shoes.png'],
+    ['bow_tie_1796219573702.jpg', 'm2-bowtie.png'],
+    ['patent_oxfords_1796219610169.jpg', 'm2-shoes.png'],
+    ['white_sneakers_1796219629954.jpg', 'm4-sneakers.png'],
+    // Keep legacy flat-lays for temporary b3/b4/b5 references until kids quota resets
     ['bow_tie_1796219573702.jpg', 'bow-tie.png'],
     ['suede_loafers_1796219600019.jpg', 'suede-loafers.png'],
     ['patent_oxfords_1796219610169.jpg', 'patent-oxfords.png'],
-    ['white_sneakers_1796219629954.jpg', 'white-sneakers.png'],
   ];
   for (const [src, dest] of pieces) {
     await copySquarePiece(src, dest);
   }
 
   const crops = [
-    [path.join(MODELS_OUT, 'look-m1-hero.png'), 'cream-trousers.png', { x: 0.15, y: 0.56, w: 0.70, h: 0.34 }],
-    [path.join(MODELS_OUT, 'look-m1-hero.png'), 'sky-shirt.png', { x: 0.25, y: 0.14, w: 0.50, h: 0.18 }],
-    [path.join(MODELS_OUT, 'look-m1-hero.png'), 'leather-folio.png', { x: 0.10, y: 0.42, w: 0.34, h: 0.18 }],
-    [path.join(MODELS_OUT, 'look-m2-hero.png'), 'charcoal-blazer.png', { x: 0.12, y: 0.20, w: 0.76, h: 0.36 }],
-    [path.join(MODELS_OUT, 'look-m3-hero.png'), 'navy-suit-jacket.png', { x: 0.12, y: 0.20, w: 0.76, h: 0.36 }],
-    [path.join(MODELS_OUT, 'look-m4-hero.png'), 'olive-suit-jacket.png', { x: 0.12, y: 0.20, w: 0.76, h: 0.36 }],
-    [path.join(MODELS_OUT, 'look-m5-hero.png'), 'sand-suit-jacket.png', { x: 0.12, y: 0.20, w: 0.76, h: 0.36 }],
+    // Men 1 (Cream linen double-breasted suit)
+    [path.join(MODELS_OUT, 'look-m1-hero.png'), 'm1-trousers.png', { x: 0.15, y: 0.56, w: 0.70, h: 0.34 }],
+    [path.join(MODELS_OUT, 'look-m1-hero.png'), 'm1-shirt.png', { x: 0.25, y: 0.14, w: 0.50, h: 0.18 }],
+    [path.join(MODELS_OUT, 'look-m1-hero.png'), 'm1-folio.png', { x: 0.10, y: 0.42, w: 0.34, h: 0.18 }],
+    // Men 2 (Midnight shawl-lapel tuxedo)
+    [path.join(MODELS_OUT, 'look-m2-hero.png'), 'm2-jacket.png', { x: 0.14, y: 0.20, w: 0.72, h: 0.34 }],
+    [path.join(MODELS_OUT, 'look-m2-hero.png'), 'm2-trousers.png', { x: 0.18, y: 0.54, w: 0.64, h: 0.34 }],
+    [path.join(MODELS_OUT, 'look-m2-hero.png'), 'm2-shirt.png', { x: 0.32, y: 0.17, w: 0.36, h: 0.18 }],
+    // Men 3 (Camel cashmere overcoat & charcoal knit)
+    [path.join(MODELS_OUT, 'look-m3-hero.png'), 'm3-coat.png', { x: 0.12, y: 0.24, w: 0.76, h: 0.42 }],
+    [path.join(MODELS_OUT, 'look-m3-hero.png'), 'm3-knit.png', { x: 0.34, y: 0.15, w: 0.32, h: 0.16 }],
+    [path.join(MODELS_OUT, 'look-m3-hero.png'), 'm3-trousers.png', { x: 0.20, y: 0.58, w: 0.60, h: 0.30 }],
+    [path.join(MODELS_OUT, 'look-m3-hero.png'), 'm3-boots.png', { x: 0.22, y: 0.80, w: 0.56, h: 0.19 }],
+    // Men 4 (Olive suede safari overshirt & stone trousers)
+    [path.join(MODELS_OUT, 'look-m4-hero.png'), 'm4-overshirt.png', { x: 0.12, y: 0.20, w: 0.76, h: 0.36 }],
+    [path.join(MODELS_OUT, 'look-m4-hero.png'), 'm4-tee.png', { x: 0.32, y: 0.20, w: 0.36, h: 0.22 }],
+    [path.join(MODELS_OUT, 'look-m4-hero.png'), 'm4-trousers.png', { x: 0.18, y: 0.54, w: 0.64, h: 0.34 }],
+    // Men 5 (Sand mandarin-collar linen tunic & espresso trousers)
+    [path.join(MODELS_OUT, 'look-m5-hero.png'), 'm5-tunic.png', { x: 0.14, y: 0.18, w: 0.72, h: 0.34 }],
+    [path.join(MODELS_OUT, 'look-m5-hero.png'), 'm5-trousers.png', { x: 0.18, y: 0.50, w: 0.64, h: 0.36 }],
+    [path.join(MODELS_OUT, 'look-m5-hero.png'), 'm5-shoes.png', { x: 0.16, y: 0.86, w: 0.68, h: 0.14 }],
+    // Boys 1 & 2 (dedicated unique crops)
     [path.join(MODELS_OUT, 'look-b1-walk.png'), 'junior-navy-blazer.png', { x: 0.20, y: 0.20, w: 0.60, h: 0.36 }],
+    [path.join(MODELS_OUT, 'look-b1-hero.png'), 'b1-shirt.png', { x: 0.32, y: 0.22, w: 0.36, h: 0.20 }],
     [path.join(MODELS_OUT, 'look-b1-walk.png'), 'ivory-chinos.png', { x: 0.18, y: 0.55, w: 0.62, h: 0.34 }],
+    [path.join(MODELS_OUT, 'look-b1-hero.png'), 'b1-shoes.png', { x: 0.18, y: 0.86, w: 0.64, h: 0.14 }],
     [path.join(MODELS_OUT, 'look-b2-walk.png'), 'ivory-linen-shirt.png', { x: 0.22, y: 0.20, w: 0.56, h: 0.26 }],
     [path.join(MODELS_OUT, 'look-b2-walk.png'), 'sand-linen-trousers.png', { x: 0.18, y: 0.48, w: 0.64, h: 0.38 }],
     [path.join(MODELS_OUT, 'look-b2-walk.png'), 'woven-belt.png', { x: 0.26, y: 0.42, w: 0.46, h: 0.12 }],
+    [path.join(MODELS_OUT, 'look-b2-walk.png'), 'b2-shoes.png', { x: 0.18, y: 0.86, w: 0.64, h: 0.14 }],
+    // Boys 3-5 (temporary until kids quota resets)
     [path.join(MODELS_OUT, 'look-b3-walk.png'), 'camel-junior-blazer.png', { x: 0.20, y: 0.20, w: 0.60, h: 0.36 }],
     [path.join(MODELS_OUT, 'look-b4-hero.png'), 'midnight-junior-suit.png', { x: 0.16, y: 0.22, w: 0.68, h: 0.36 }],
     [path.join(MODELS_OUT, 'look-b5-walk.png'), 'sage-linen-shirt.png', { x: 0.22, y: 0.20, w: 0.56, h: 0.26 }],
+    // Girls 1-3 (dedicated unique crops)
     [path.join(MODELS_OUT, 'look-g1-hero.png'), 'ivory-tulle-dress.png', { x: 0.14, y: 0.30, w: 0.72, h: 0.46 }],
     [path.join(MODELS_OUT, 'look-g1-hero.png'), 'pearl-headband.png', { x: 0.26, y: 0.02, w: 0.48, h: 0.18 }],
+    [path.join(MODELS_OUT, 'look-g1-hero.png'), 'g1-sash.png', { x: 0.26, y: 0.38, w: 0.48, h: 0.14 }],
     [path.join(MODELS_OUT, 'look-g1-hero.png'), 'champagne-flats.png', { x: 0.08, y: 0.86, w: 0.84, h: 0.14 }],
     [path.join(MODELS_OUT, 'look-g2-hero.png'), 'blush-pleated-dress.png', { x: 0.18, y: 0.26, w: 0.64, h: 0.42 }],
     [path.join(MODELS_OUT, 'look-g2-hero.png'), 'cream-cardigan.png', { x: 0.12, y: 0.22, w: 0.76, h: 0.32 }],
     [path.join(MODELS_OUT, 'look-g2-hero.png'), 'rosegold-maryjanes.png', { x: 0.08, y: 0.85, w: 0.84, h: 0.15 }],
     [path.join(MODELS_OUT, 'look-g3-hero.png'), 'oatmeal-trench.png', { x: 0.14, y: 0.20, w: 0.72, h: 0.42 }],
+    [path.join(MODELS_OUT, 'look-g3-hero.png'), 'g3-knit.png', { x: 0.32, y: 0.18, w: 0.36, h: 0.18 }],
     [path.join(MODELS_OUT, 'look-g3-hero.png'), 'plaid-skirt.png', { x: 0.18, y: 0.58, w: 0.64, h: 0.16 }],
     [path.join(MODELS_OUT, 'look-g3-hero.png'), 'brown-loafers.png', { x: 0.20, y: 0.86, w: 0.60, h: 0.14 }],
+    // Girls 4-5 (temporary until kids quota resets)
     [path.join(MODELS_OUT, 'look-g4-hero.png'), 'terracotta-dress.png', { x: 0.18, y: 0.26, w: 0.64, h: 0.42 }],
     [path.join(MODELS_OUT, 'look-g5-hero.png'), 'espresso-trench.png', { x: 0.14, y: 0.20, w: 0.72, h: 0.42 }],
   ];
