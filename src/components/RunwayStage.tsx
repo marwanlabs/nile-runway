@@ -179,11 +179,7 @@ export const RunwayStage: React.FC<RunwayStageProps> = ({
               >
                 {/* Soft Studio Floor Contact Shadow */}
                 <div
-                  className="pointer-events-none absolute -bottom-2 left-1/2 -translate-x-1/2 w-[58%] h-5 rounded-full"
-                  style={{
-                    background:
-                      'radial-gradient(ellipse at center, rgba(0,0,0,0.16) 0%, rgba(0,0,0,0.06) 45%, rgba(0,0,0,0) 75%)',
-                  }}
+                  className="pointer-events-none absolute -bottom-0.5 left-1/2 -translate-x-1/2 w-[32%] h-2.5 rounded-full bg-black/[0.14] blur-[5px]"
                 />
 
                 {/* Model Image Stack (Walking Cutout -> Hero Crossfade) */}
@@ -246,13 +242,7 @@ export const RunwayStage: React.FC<RunwayStageProps> = ({
               onClick={onOpenEdit}
               className="relative h-[58vh] flex items-end justify-center cursor-pointer"
             >
-              <div
-                className="pointer-events-none absolute -bottom-2 left-1/2 -translate-x-1/2 w-40 h-4 rounded-full"
-                style={{
-                  background:
-                    'radial-gradient(ellipse at center, rgba(0,0,0,0.16) 0%, rgba(0,0,0,0) 75%)',
-                }}
-              />
+              <div className="pointer-events-none absolute -bottom-0.5 left-1/2 -translate-x-1/2 w-28 h-2.5 rounded-full bg-black/[0.14] blur-[5px]" />
               <img
                 src={activeLook.heroImage}
                 alt={activeLook.title}

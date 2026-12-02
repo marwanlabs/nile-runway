@@ -29,8 +29,8 @@ export const EditorialRail: React.FC<EditorialRailProps> = ({
           evening
         </h1>
         <p className="hidden md:block text-[12.5px] leading-[1.55] text-[#555555]">
-          Curated runway looks for men, boys and girls — from gala to weekend. Tap the look in
-          front to shop its pieces.
+          Fifteen looks for men, boys and girls — from gala to weekend. Tap the look in front
+          to shop its pieces.
         </p>
       </div>
 
