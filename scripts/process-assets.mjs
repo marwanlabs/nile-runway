@@ -253,6 +253,147 @@ async function cutoutStudioSmooth(srcPath, destPath, { preserveLightShoes = fals
   console.log(`Cutout saved: ${path.basename(destPath)} (${cropW}x${cropH})`);
 }
 
+/**
+ * Studio chroma-key green screen cutout with soft-alpha edge anti-aliasing and green despill.
+ */
+async function cutoutChromaKeyGreen(srcPath, destPath) {
+  const { data, info } = await sharp(srcPath)
+    .ensureAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+
+  const { width, height } = info;
+  const total = width * height;
+  const alphaArr = new Uint8Array(total);
+
+  // 1. Soft-alpha chroma key
+  for (let i = 0; i < total; i++) {
+    const o = i * 4;
+    const r = data[o];
+    const g = data[o + 1];
+    const b = data[o + 2];
+    const maxRB = Math.max(r, b);
+    const greenExcess = g - maxRB;
+
+    if (greenExcess >= 52 && g >= 70) {
+      alphaArr[i] = 0;
+    } else if (greenExcess > 18 && g >= 55) {
+      alphaArr[i] = Math.round((255 * (52 - greenExcess)) / (52 - 18));
+    } else {
+      alphaArr[i] = 255;
+    }
+  }
+
+  // 2. Mark pixels within 3px of transparent background for stronger edge despill
+  const nearBg = new Uint8Array(total);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const i = y * width + x;
+      if (alphaArr[i] === 0) {
+        const y0 = Math.max(0, y - 3);
+        const y1 = Math.min(height - 1, y + 3);
+        const x0 = Math.max(0, x - 3);
+        const x1 = Math.min(width - 1, x + 3);
+        for (let ny = y0; ny <= y1; ny++) {
+          const row = ny * width;
+          for (let nx = x0; nx <= x1; nx++) {
+            nearBg[row + nx] = 1;
+          }
+        }
+      }
+    }
+  }
+
+  // 3. Connected-component speckle cleanup on foreground (alpha > 24)
+  const compVisited = new Uint8Array(total);
+  const compQueue = new Int32Array(total);
+  const components = [];
+  let totalFg = 0;
+  for (let i = 0; i < total; i++) {
+    if (alphaArr[i] > 24) totalFg++;
+  }
+  for (let i = 0; i < total; i++) {
+    if (alphaArr[i] <= 24 || compVisited[i]) continue;
+    let cHead = 0;
+    let cTail = 0;
+    compVisited[i] = 1;
+    compQueue[cTail++] = i;
+    while (cHead < cTail) {
+      const cur = compQueue[cHead++];
+      const x = cur % width;
+      const y = (cur - x) / width;
+      const neighbors = [
+        x > 0 ? cur - 1 : -1,
+        x < width - 1 ? cur + 1 : -1,
+        y > 0 ? cur - width : -1,
+        y < height - 1 ? cur + width : -1,
+      ];
+      for (const n of neighbors) {
+        if (n >= 0 && alphaArr[n] > 24 && !compVisited[n]) {
+          compVisited[n] = 1;
+          compQueue[cTail++] = n;
+        }
+      }
+    }
+    components.push({ size: cTail, pixels: compQueue.slice(0, cTail) });
+  }
+  const minIslandSize = Math.max(400, Math.floor(totalFg * 0.004));
+  for (const comp of components) {
+    if (comp.size < minIslandSize) {
+      for (let k = 0; k < comp.pixels.length; k++) {
+        alphaArr[comp.pixels[k]] = 0;
+      }
+    }
+  }
+
+  // 4. Apply alpha & green spill suppression (despill)
+  for (let i = 0; i < total; i++) {
+    const o = i * 4;
+    const a = alphaArr[i];
+    data[o + 3] = a;
+    if (a > 0) {
+      const r = data[o];
+      const g = data[o + 1];
+      const b = data[o + 2];
+      const maxRB = Math.max(r, b);
+      if (g > maxRB) {
+        data[o + 1] = maxRB;
+      }
+    }
+  }
+
+  // 5. Tight crop with consistent shoe baseline alignment
+  let minX = width,
+    maxX = 0,
+    minY = height,
+    maxY = 0;
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      if (data[(y * width + x) * 4 + 3] > 24) {
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+    }
+  }
+
+  const padSide = 8;
+  const padTop = 8;
+  const padBottom = 2;
+  const cropLeft = Math.max(0, minX - padSide);
+  const cropTop = Math.max(0, minY - padTop);
+  const cropW = Math.min(width - cropLeft, maxX - minX + 1 + padSide * 2);
+  const cropH = Math.min(height - cropTop, maxY - minY + 1 + padTop + padBottom);
+
+  await sharp(data, { raw: { width, height, channels: 4 } })
+    .extract({ left: cropLeft, top: cropTop, width: cropW, height: cropH })
+    .png({ compressionLevel: 8 })
+    .toFile(destPath);
+
+  console.log(`Green-screen cutout saved: ${path.basename(destPath)} (${cropW}x${cropH})`);
+}
+
 async function copySquarePiece(srcFile, destFile) {
   await sharp(path.join(ARTIFACT_DIR, srcFile))
     .resize(320, 320, { fit: 'cover' })
@@ -291,7 +432,7 @@ async function main() {
   }
 
   const baseModels = [
-    ['look_01_hero_1796219561369.jpg', 'look-m1-hero.png', { preserveLightShoes: false }],
+    ['look_m1_green_1796247374099.jpg', 'look-m1-hero.png', { mode: 'green' }],
     ['look_m2_hero_1796230428656.jpg', 'look-m2-hero.png', { preserveLightShoes: false }],
     ['look_m3_hero_1796236335646.jpg', 'look-m3-hero.png', { preserveLightShoes: false }],
     ['look_m4_hero_1796236371594.jpg', 'look-m4-hero.png', { preserveLightShoes: true }],
@@ -302,15 +443,19 @@ async function main() {
     ['look_b3_hero_1796242960879.jpg', 'look-b3-hero.png', { preserveLightShoes: false }],
     ['look_b4_hero_1796242993114.jpg', 'look-b4-hero.png', { preserveLightShoes: false }],
     ['look_b5_hero_1796243020943.jpg', 'look-b5-hero.png', { preserveLightShoes: true }],
-    ['look_11_hero_1796219598247.jpg', 'look-g1-hero.png', { preserveLightShoes: false }],
+    ['look_g1_green_1796247333034.jpg', 'look-g1-hero.png', { mode: 'green' }],
     ['look_12_hero_1796219611983.jpg', 'look-g2-hero.png', { preserveLightShoes: false }],
     ['look_13_hero_1796219623580.jpg', 'look-g3-hero.png', { preserveLightShoes: false }],
     ['look_g4_hero_1796243053325.jpg', 'look-g4-hero.png', { preserveLightShoes: false }],
-    ['look_g5_hero_1796243088652.jpg', 'look-g5-hero.png', { preserveLightShoes: true }],
+    ['look_g5_green_1796247410892.jpg', 'look-g5-hero.png', { mode: 'green' }],
   ];
 
   for (const [src, dest, opts] of baseModels) {
-    await cutoutStudioSmooth(path.join(ARTIFACT_DIR, src), path.join(MODELS_OUT, dest), opts);
+    if (opts.mode === 'green') {
+      await cutoutChromaKeyGreen(path.join(ARTIFACT_DIR, src), path.join(MODELS_OUT, dest));
+    } else {
+      await cutoutStudioSmooth(path.join(ARTIFACT_DIR, src), path.join(MODELS_OUT, dest), opts);
+    }
   }
 
   // 5 dedicated product flat-lays (1 look each, zero sharing)
