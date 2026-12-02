@@ -31,7 +31,31 @@ async function cutoutStudioSmooth(srcPath, destPath, { preserveLightShoes = fals
   let head = 0;
   let tail = 0;
 
-  const floorStartY = Math.floor(height * 0.87);
+  // Precompute luminance & 3x3 local luminance range (texture/edge barrier)
+  const lumArr = new Uint8Array(total);
+  for (let i = 0; i < total; i++) {
+    const o = i * 4;
+    lumArr[i] = Math.round((data[o] + data[o + 1] + data[o + 2]) / 3);
+  }
+  const localRange = new Uint8Array(total);
+  for (let y = 1; y < height - 1; y++) {
+    const row = y * width;
+    for (let x = 1; x < width - 1; x++) {
+      let minL = 255;
+      let maxL = 0;
+      for (let dy = -1; dy <= 1; dy++) {
+        const rOff = (y + dy) * width + x;
+        for (let dx = -1; dx <= 1; dx++) {
+          const v = lumArr[rOff + dx];
+          if (v < minL) minL = v;
+          if (v > maxL) maxL = v;
+        }
+      }
+      localRange[row + x] = maxL - minL;
+    }
+  }
+
+  const floorStartY = Math.floor(height * 0.88);
 
   const isBgCandidate = (idx) => {
     const y = Math.floor(idx / width);
@@ -42,11 +66,12 @@ async function cutoutStudioSmooth(srcPath, destPath, { preserveLightShoes = fals
     const maxC = Math.max(r, g, b);
     const minC = Math.min(r, g, b);
     const chroma = maxC - minC;
-    const lum = (r + g + b) / 3;
+    const lum = lumArr[idx];
+    const range = localRange[idx];
 
-    if (r >= 224 && g >= 224 && b >= 224 && chroma <= 16) return true;
-    if (!preserveLightShoes && y >= floorStartY && chroma <= 15 && lum >= 158) return true;
-    if (preserveLightShoes && y >= floorStartY && chroma <= 12 && lum >= 228) return true;
+    if (lum >= 220 && chroma <= 8 && range <= 12) return true;
+    if (!preserveLightShoes && y >= floorStartY && chroma <= 6 && lum >= 175 && range <= 10) return true;
+    if (preserveLightShoes && y >= floorStartY && chroma <= 6 && lum >= 226 && range <= 10) return true;
     return false;
   };
 
@@ -91,13 +116,40 @@ async function cutoutStudioSmooth(srcPath, destPath, { preserveLightShoes = fals
         Math.abs(data[no] - pr) +
         Math.abs(data[no + 1] - pg) +
         Math.abs(data[no + 2] - pb);
-      if (stepDiff <= 22) {
+      if (stepDiff <= 9) {
         visited[n] = 1;
         bgMask[n] = 1;
         queue[tail++] = n;
       }
     }
   }
+
+  // 2px morphological closing on foreground (dilate fg 2x, erode fg 2x) to seal hairline edge leaks
+  const morphPass = (mask, targetVal) => {
+    const out = new Uint8Array(mask);
+    for (let y = 1; y < height - 1; y++) {
+      const row = y * width;
+      for (let x = 1; x < width - 1; x++) {
+        const i = row + x;
+        if (mask[i] !== targetVal) {
+          if (
+            mask[i - 1] === targetVal ||
+            mask[i + 1] === targetVal ||
+            mask[i - width] === targetVal ||
+            mask[i + width] === targetVal
+          ) {
+            out[i] = targetVal;
+          }
+        }
+      }
+    }
+    return out;
+  };
+  let closedBg = morphPass(bgMask, 0);
+  closedBg = morphPass(closedBg, 0);
+  closedBg = morphPass(closedBg, 1);
+  closedBg = morphPass(closedBg, 1);
+  bgMask.set(closedBg);
 
   // Remove tiny disconnected foreground islands (corner speckles / floor dots)
   const compVisited = new Uint8Array(total);
