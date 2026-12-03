@@ -256,7 +256,7 @@ async function cutoutStudioSmooth(srcPath, destPath, { preserveLightShoes = fals
 /**
  * Studio chroma-key green screen cutout with soft-alpha edge anti-aliasing and green despill.
  */
-async function cutoutChromaKeyGreen(srcPath, destPath) {
+async function cutoutChromaKeyGreen(srcPath, destPath, opts = {}) {
   const { data, info } = await sharp(srcPath)
     .ensureAlpha()
     .raw()
@@ -281,6 +281,31 @@ async function cutoutChromaKeyGreen(srcPath, destPath) {
       alphaArr[i] = Math.round((255 * (52 - greenExcess)) / (52 - 18));
     } else {
       alphaArr[i] = 255;
+    }
+  }
+
+  // Optional studio paper-roll floor seam & edge wall haze cleanup
+  if (opts.cleanFloorSeam) {
+    for (let y = 0; y < height; y++) {
+      const inSeamBand = y >= height * 0.76 && y <= height * 0.82;
+      for (let x = 0; x < width; x++) {
+        const i = y * width + x;
+        if (alphaArr[i] === 0) continue;
+        const o = i * 4;
+        const r = data[o];
+        const g = data[o + 1];
+        const b = data[o + 2];
+        const greenExcess = g - Math.max(r, b);
+        const outsideSubject = x < width * 0.25 || x > width * 0.78;
+        const isSeamPixel = !(r > g + 10 && r > b + 20);
+        if (outsideSubject) {
+          if (greenExcess > 4 || (r > 195 && g > 195 && b > 195) || (inSeamBand && isSeamPixel)) {
+            alphaArr[i] = 0;
+          }
+        } else if (inSeamBand && isSeamPixel) {
+          alphaArr[i] = 0;
+        }
+      }
     }
   }
 
@@ -394,6 +419,128 @@ async function cutoutChromaKeyGreen(srcPath, destPath) {
   console.log(`Green-screen cutout saved: ${path.basename(destPath)} (${cropW}x${cropH})`);
 }
 
+/**
+ * Studio chroma-key blue screen cutout with soft-alpha edge anti-aliasing and blue despill.
+ * Used for green-garment looks (olive, sage, emerald) so green fabric stays 100% intact.
+ */
+async function cutoutChromaKeyBlue(srcPath, destPath) {
+  const { data, info } = await sharp(srcPath)
+    .ensureAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+
+  const { width, height } = info;
+  const total = width * height;
+  const alphaArr = new Uint8Array(total);
+
+  // 1. Soft-alpha blue chroma key
+  for (let i = 0; i < total; i++) {
+    const o = i * 4;
+    const r = data[o];
+    const g = data[o + 1];
+    const b = data[o + 2];
+    const maxRG = Math.max(r, g);
+    const blueExcess = b - maxRG;
+
+    if (blueExcess >= 52 && b >= 70) {
+      alphaArr[i] = 0;
+    } else if (blueExcess > 18 && b >= 55) {
+      alphaArr[i] = Math.round((255 * (52 - blueExcess)) / (52 - 18));
+    } else {
+      alphaArr[i] = 255;
+    }
+  }
+
+  // 2. Connected-component speckle cleanup on foreground (alpha > 24)
+  const compVisited = new Uint8Array(total);
+  const compQueue = new Int32Array(total);
+  const components = [];
+  let totalFg = 0;
+  for (let i = 0; i < total; i++) {
+    if (alphaArr[i] > 24) totalFg++;
+  }
+  for (let i = 0; i < total; i++) {
+    if (alphaArr[i] <= 24 || compVisited[i]) continue;
+    let cHead = 0;
+    let cTail = 0;
+    compVisited[i] = 1;
+    compQueue[cTail++] = i;
+    while (cHead < cTail) {
+      const cur = compQueue[cHead++];
+      const x = cur % width;
+      const y = (cur - x) / width;
+      const neighbors = [
+        x > 0 ? cur - 1 : -1,
+        x < width - 1 ? cur + 1 : -1,
+        y > 0 ? cur - width : -1,
+        y < height - 1 ? cur + width : -1,
+      ];
+      for (const n of neighbors) {
+        if (n >= 0 && alphaArr[n] > 24 && !compVisited[n]) {
+          compVisited[n] = 1;
+          compQueue[cTail++] = n;
+        }
+      }
+    }
+    components.push({ size: cTail, pixels: compQueue.slice(0, cTail) });
+  }
+  const minIslandSize = Math.max(400, Math.floor(totalFg * 0.004));
+  for (const comp of components) {
+    if (comp.size < minIslandSize) {
+      for (let k = 0; k < comp.pixels.length; k++) {
+        alphaArr[comp.pixels[k]] = 0;
+      }
+    }
+  }
+
+  // 3. Apply alpha & blue spill suppression (despill)
+  for (let i = 0; i < total; i++) {
+    const o = i * 4;
+    const a = alphaArr[i];
+    data[o + 3] = a;
+    if (a > 0) {
+      const r = data[o];
+      const g = data[o + 1];
+      const b = data[o + 2];
+      const maxRG = Math.max(r, g);
+      if (b > maxRG) {
+        data[o + 2] = maxRG;
+      }
+    }
+  }
+
+  // 4. Tight crop with consistent shoe baseline alignment
+  let minX = width,
+    maxX = 0,
+    minY = height,
+    maxY = 0;
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      if (data[(y * width + x) * 4 + 3] > 24) {
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+    }
+  }
+
+  const padSide = 8;
+  const padTop = 8;
+  const padBottom = 2;
+  const cropLeft = Math.max(0, minX - padSide);
+  const cropTop = Math.max(0, minY - padTop);
+  const cropW = Math.min(width - cropLeft, maxX - minX + 1 + padSide * 2);
+  const cropH = Math.min(height - cropTop, maxY - minY + 1 + padTop + padBottom);
+
+  await sharp(data, { raw: { width, height, channels: 4 } })
+    .extract({ left: cropLeft, top: cropTop, width: cropW, height: cropH })
+    .png({ compressionLevel: 8 })
+    .toFile(destPath);
+
+  console.log(`Blue-screen cutout saved: ${path.basename(destPath)} (${cropW}x${cropH})`);
+}
+
 async function copySquarePiece(srcFile, destFile) {
   await sharp(path.join(ARTIFACT_DIR, srcFile))
     .resize(320, 320, { fit: 'cover' })
@@ -423,7 +570,7 @@ async function cropGarmentDetail(srcPath, destFile, region) {
 
 async function main() {
   // Remove obsolete cloned walk files and clear stale pieces before regenerating
-  for (const oldModel of ['look-b3-walk.png', 'look-b4-walk.png', 'look-b5-walk.png']) {
+  for (const oldModel of ['look-b1-walk.png', 'look-b3-walk.png', 'look-b4-walk.png', 'look-b5-walk.png']) {
     const p = path.join(MODELS_OUT, oldModel);
     if (fs.existsSync(p)) fs.unlinkSync(p);
   }
@@ -433,26 +580,27 @@ async function main() {
 
   const baseModels = [
     ['look_m1_green_1796247374099.jpg', 'look-m1-hero.png', { mode: 'green' }],
-    ['look_m2_hero_1796230428656.jpg', 'look-m2-hero.png', { preserveLightShoes: false }],
-    ['look_m3_hero_1796236335646.jpg', 'look-m3-hero.png', { preserveLightShoes: false }],
-    ['look_m4_hero_1796236371594.jpg', 'look-m4-hero.png', { preserveLightShoes: true }],
-    ['look_m5_hero_1796236408896.jpg', 'look-m5-hero.png', { preserveLightShoes: false }],
-    ['look_06_hero_1796219560748.jpg', 'look-b1-hero.png', { preserveLightShoes: false }],
-    ['look_06_walk_1796219596496.jpg', 'look-b1-walk.png', { preserveLightShoes: false }],
-    ['look_07_walk_1796219618801.jpg', 'look-b2-walk.png', { preserveLightShoes: false }],
-    ['look_b3_hero_1796242960879.jpg', 'look-b3-hero.png', { preserveLightShoes: false }],
-    ['look_b4_hero_1796242993114.jpg', 'look-b4-hero.png', { preserveLightShoes: false }],
-    ['look_b5_hero_1796243020943.jpg', 'look-b5-hero.png', { preserveLightShoes: true }],
+    ['look_m2_green_1796273227510.jpg', 'look-m2-hero.png', { mode: 'green' }],
+    ['look_m3_green_1796273255025.jpg', 'look-m3-hero.png', { mode: 'green' }],
+    ['look_m4_blue_1796273345265.jpg', 'look-m4-hero.png', { mode: 'blue' }],
+    ['look_m5_green_1796273199060.jpg', 'look-m5-hero.png', { mode: 'green' }],
+    ['look_b1_green_1796273144452.jpg', 'look-b1-hero.png', { mode: 'green' }],
+    ['look_b2_green_jpg_1796273082793.jpg', 'look-b2-walk.png', { mode: 'green' }],
+    ['look_b3_blue_1796273371530.jpg', 'look-b3-hero.png', { mode: 'blue' }],
+    ['look_b4_green_1796273282701.jpg', 'look-b4-hero.png', { mode: 'green' }],
+    ['look_b5_green_1796273309067.jpg', 'look-b5-hero.png', { mode: 'green' }],
     ['look_g1_green_1796247333034.jpg', 'look-g1-hero.png', { mode: 'green' }],
-    ['look_12_hero_1796219611983.jpg', 'look-g2-hero.png', { preserveLightShoes: false }],
-    ['look_13_hero_1796219623580.jpg', 'look-g3-hero.png', { preserveLightShoes: false }],
-    ['look_g4_hero_1796243053325.jpg', 'look-g4-hero.png', { preserveLightShoes: false }],
+    ['look_g2_green_1796273116458.jpg', 'look-g2-hero.png', { mode: 'green' }],
+    ['look_g3_green_1796273172055.jpg', 'look-g3-hero.png', { mode: 'green', cleanFloorSeam: true }],
+    ['look_g4_blue_1796273398869.jpg', 'look-g4-hero.png', { mode: 'blue' }],
     ['look_g5_green_1796247410892.jpg', 'look-g5-hero.png', { mode: 'green' }],
   ];
 
   for (const [src, dest, opts] of baseModels) {
     if (opts.mode === 'green') {
-      await cutoutChromaKeyGreen(path.join(ARTIFACT_DIR, src), path.join(MODELS_OUT, dest));
+      await cutoutChromaKeyGreen(path.join(ARTIFACT_DIR, src), path.join(MODELS_OUT, dest), opts);
+    } else if (opts.mode === 'blue') {
+      await cutoutChromaKeyBlue(path.join(ARTIFACT_DIR, src), path.join(MODELS_OUT, dest));
     } else {
       await cutoutStudioSmooth(path.join(ARTIFACT_DIR, src), path.join(MODELS_OUT, dest), opts);
     }
@@ -493,9 +641,9 @@ async function main() {
     [path.join(MODELS_OUT, 'look-m5-hero.png'), 'm5-trousers.png', { x: 0.18, y: 0.50, w: 0.64, h: 0.36 }],
     [path.join(MODELS_OUT, 'look-m5-hero.png'), 'm5-shoes.png', { x: 0.16, y: 0.82, w: 0.68, h: 0.17 }],
     // Boys 1 (Navy crested blazer & ivory chinos)
-    [path.join(MODELS_OUT, 'look-b1-walk.png'), 'junior-navy-blazer.png', { x: 0.20, y: 0.20, w: 0.60, h: 0.36 }],
+    [path.join(MODELS_OUT, 'look-b1-hero.png'), 'junior-navy-blazer.png', { x: 0.20, y: 0.20, w: 0.60, h: 0.36 }],
     [path.join(MODELS_OUT, 'look-b1-hero.png'), 'b1-shirt.png', { x: 0.32, y: 0.22, w: 0.36, h: 0.20 }],
-    [path.join(MODELS_OUT, 'look-b1-walk.png'), 'ivory-chinos.png', { x: 0.18, y: 0.55, w: 0.62, h: 0.34 }],
+    [path.join(MODELS_OUT, 'look-b1-hero.png'), 'ivory-chinos.png', { x: 0.18, y: 0.55, w: 0.62, h: 0.34 }],
     [path.join(MODELS_OUT, 'look-b1-hero.png'), 'b1-shoes.png', { x: 0.18, y: 0.82, w: 0.64, h: 0.17 }],
     // Boys 2 (Ivory linen celebration set)
     [path.join(MODELS_OUT, 'look-b2-walk.png'), 'ivory-linen-shirt.png', { x: 0.22, y: 0.20, w: 0.56, h: 0.26 }],

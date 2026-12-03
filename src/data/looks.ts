@@ -84,7 +84,7 @@ export const RUNWAY_LOOKS: RunwayLook[] = [
     audience: 'boys',
     occasions: ['tailored', 'occasion'],
     primaryOccasionLabel: 'Tailored',
-    walkImage: '/assets/models/look-b1-walk.png',
+    walkImage: '/assets/models/look-b1-hero.png',
     heroImage: '/assets/models/look-b1-hero.png',
     studioNote: 'junior atelier',
     totalPrice: 11400,
