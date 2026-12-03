@@ -740,6 +740,12 @@ async function main() {
       BL: 'm2-shirt.png',
       BR: 'm4-tee.png',
     }],
+    ['packshots_green_03_1796285590679.jpg', 'green', {
+      TL: 'm4-trousers.png',
+      TR: 'm5-tunic.png',
+      BL: 'm5-trousers.png',
+      BR: 'm5-shoes.png',
+    }],
   ];
   for (const [src, mode, map] of packshotSheets) {
     await sliceChromaPackshotGrid(src, mode, map);
@@ -751,12 +757,6 @@ async function main() {
     [path.join(MODELS_OUT, 'look-m3-hero.png'), 'm3-knit.png', { x: 0.34, y: 0.15, w: 0.32, h: 0.16 }],
     [path.join(MODELS_OUT, 'look-m3-hero.png'), 'm3-trousers.png', { x: 0.20, y: 0.58, w: 0.60, h: 0.30 }],
     [path.join(MODELS_OUT, 'look-m3-hero.png'), 'm3-boots.png', { x: 0.22, y: 0.80, w: 0.56, h: 0.19 }],
-    // Men 4 (Olive suede safari overshirt & stone trousers)
-    [path.join(MODELS_OUT, 'look-m4-hero.png'), 'm4-trousers.png', { x: 0.18, y: 0.54, w: 0.64, h: 0.34 }],
-    // Men 5 (Sand mandarin-collar linen tunic & espresso trousers)
-    [path.join(MODELS_OUT, 'look-m5-hero.png'), 'm5-tunic.png', { x: 0.14, y: 0.18, w: 0.72, h: 0.34 }],
-    [path.join(MODELS_OUT, 'look-m5-hero.png'), 'm5-trousers.png', { x: 0.18, y: 0.50, w: 0.64, h: 0.36 }],
-    [path.join(MODELS_OUT, 'look-m5-hero.png'), 'm5-shoes.png', { x: 0.16, y: 0.82, w: 0.68, h: 0.17 }],
     // Boys 1 (Navy crested blazer & ivory chinos)
     [path.join(MODELS_OUT, 'look-b1-hero.png'), 'junior-navy-blazer.png', { x: 0.20, y: 0.20, w: 0.60, h: 0.36 }],
     [path.join(MODELS_OUT, 'look-b1-hero.png'), 'b1-shirt.png', { x: 0.32, y: 0.22, w: 0.36, h: 0.20 }],
