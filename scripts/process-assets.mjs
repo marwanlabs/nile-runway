@@ -782,38 +782,35 @@ async function main() {
       BL: 'b5-shoes.png',
       BR: 'ivory-tulle-dress.png',
     }],
+    ['packshots_green_10_1796296732408.jpg', 'green', {
+      TL: 'pearl-headband.png',
+      TR: 'g1-sash.png',
+      BL: 'champagne-flats.png',
+      BR: 'blush-pleated-dress.png',
+    }],
+    ['packshots_green_11_1796296872443.jpg', 'green', {
+      TL: 'cream-cardigan.png',
+      TR: 'rosegold-maryjanes.png',
+      BL: 'oatmeal-trench.png',
+      BR: 'g3-knit.png',
+    }],
+    ['packshots_green_12_1796296991870.jpg', 'green', {
+      TL: 'plaid-skirt.png',
+      TR: 'brown-loafers.png',
+      BL: 'g5-jacket.png',
+      BR: 'g5-blouse.png',
+    }],
+    ['packshots_green_13_1796297109073.jpg', 'green', {
+      TL: 'g5-culottes.png',
+      TR: 'g5-bag.png',
+      BL: 'g5-shoes.png',
+    }],
   ];
   for (const [src, mode, map] of packshotSheets) {
     await sliceChromaPackshotGrid(src, mode, map);
   }
 
-  const crops = [
-    // Girls 1 (Ivory embroidered tulle occasion dress)
-    [path.join(MODELS_OUT, 'look-g1-hero.png'), 'pearl-headband.png', { x: 0.26, y: 0.02, w: 0.48, h: 0.18 }],
-    [path.join(MODELS_OUT, 'look-g1-hero.png'), 'g1-sash.png', { x: 0.26, y: 0.38, w: 0.48, h: 0.14 }],
-    [path.join(MODELS_OUT, 'look-g1-hero.png'), 'champagne-flats.png', { x: 0.08, y: 0.82, w: 0.84, h: 0.17 }],
-    // Girls 2 (Blush pleated party dress)
-    [path.join(MODELS_OUT, 'look-g2-hero.png'), 'blush-pleated-dress.png', { x: 0.18, y: 0.26, w: 0.64, h: 0.42 }],
-    [path.join(MODELS_OUT, 'look-g2-hero.png'), 'cream-cardigan.png', { x: 0.12, y: 0.22, w: 0.76, h: 0.32 }],
-    [path.join(MODELS_OUT, 'look-g2-hero.png'), 'rosegold-maryjanes.png', { x: 0.08, y: 0.82, w: 0.84, h: 0.17 }],
-    // Girls 3 (Oatmeal classic trench & plaid skirt)
-    [path.join(MODELS_OUT, 'look-g3-hero.png'), 'oatmeal-trench.png', { x: 0.14, y: 0.20, w: 0.72, h: 0.42 }],
-    [path.join(MODELS_OUT, 'look-g3-hero.png'), 'g3-knit.png', { x: 0.32, y: 0.18, w: 0.36, h: 0.18 }],
-    [path.join(MODELS_OUT, 'look-g3-hero.png'), 'plaid-skirt.png', { x: 0.18, y: 0.58, w: 0.64, h: 0.16 }],
-    [path.join(MODELS_OUT, 'look-g3-hero.png'), 'brown-loafers.png', { x: 0.20, y: 0.82, w: 0.60, h: 0.17 }],
-    // Girls 5 (Powder-blue bouclé tweed jacket & ivory culottes)
-    [path.join(MODELS_OUT, 'look-g5-hero.png'), 'g5-jacket.png', { x: 0.14, y: 0.20, w: 0.72, h: 0.30 }],
-    [path.join(MODELS_OUT, 'look-g5-hero.png'), 'g5-blouse.png', { x: 0.32, y: 0.18, w: 0.36, h: 0.16 }],
-    [path.join(MODELS_OUT, 'look-g5-hero.png'), 'g5-culottes.png', { x: 0.16, y: 0.50, w: 0.68, h: 0.34 }],
-    [path.join(MODELS_OUT, 'look-g5-hero.png'), 'g5-bag.png', { x: 0.12, y: 0.44, w: 0.42, h: 0.22 }],
-    [path.join(MODELS_OUT, 'look-g5-hero.png'), 'g5-shoes.png', { x: 0.16, y: 0.82, w: 0.68, h: 0.17 }],
-  ];
-
-  for (const [src, dest, region] of crops) {
-    await cropGarmentDetail(src, dest, region);
-  }
-
-  console.log('ALL 15 CLEAN STUDIO LOOKS & PIECES PROCESSED.');
+  console.log('ALL 15 CLEAN STUDIO LOOKS & 60 STANDALONE PRODUCT PACKSHOTS PROCESSED.');
 }
 
 main().catch((err) => {
