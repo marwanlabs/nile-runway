@@ -548,6 +548,108 @@ async function copySquarePiece(srcFile, destFile) {
     .toFile(path.join(PIECES_OUT, destFile));
 }
 
+/**
+ * Slices a 2x2 chroma-key product packshot sheet into 4 standalone transparent 320x320 PNGs.
+ * Trims 2.5% from each quadrant edge to eliminate any thin dividing lines.
+ */
+async function sliceChromaPackshotGrid(srcFile, mode, quadrantMap) {
+  const srcPath = path.join(ARTIFACT_DIR, srcFile);
+  const meta = await sharp(srcPath).metadata();
+  const halfW = Math.floor(meta.width / 2);
+  const halfH = Math.floor(meta.height / 2);
+  const insetX = Math.round(halfW * 0.025);
+  const insetY = Math.round(halfH * 0.025);
+  const qW = halfW - insetX * 2;
+  const qH = halfH - insetY * 2;
+
+  const offsets = {
+    TL: { left: insetX, top: insetY },
+    TR: { left: halfW + insetX, top: insetY },
+    BL: { left: insetX, top: halfH + insetY },
+    BR: { left: halfW + insetX, top: halfH + insetY },
+  };
+
+  for (const [quad, destFile] of Object.entries(quadrantMap)) {
+    if (!destFile) continue;
+    const { left, top } = offsets[quad];
+    const { data, info } = await sharp(srcPath)
+      .extract({ left, top, width: qW, height: qH })
+      .ensureAlpha()
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+
+    const { width, height } = info;
+    const total = width * height;
+    const alphaArr = new Uint8Array(total);
+
+    for (let i = 0; i < total; i++) {
+      const o = i * 4;
+      const r = data[o];
+      const g = data[o + 1];
+      const b = data[o + 2];
+      const excess = mode === 'blue' ? b - Math.max(r, g) : g - Math.max(r, b);
+      const primary = mode === 'blue' ? b : g;
+
+      if (excess >= 48 && primary >= 65) {
+        alphaArr[i] = 0;
+      } else if (excess > 16 && primary >= 50) {
+        alphaArr[i] = Math.round((255 * (48 - excess)) / (48 - 16));
+      } else {
+        alphaArr[i] = 255;
+      }
+    }
+
+    // Apply alpha & despill
+    for (let i = 0; i < total; i++) {
+      const o = i * 4;
+      const a = alphaArr[i];
+      data[o + 3] = a;
+      if (a > 0) {
+        const r = data[o];
+        const g = data[o + 1];
+        const b = data[o + 2];
+        if (mode === 'blue') {
+          const maxRG = Math.max(r, g);
+          if (b > maxRG) data[o + 2] = maxRG;
+        } else {
+          const maxRB = Math.max(r, b);
+          if (g > maxRB) data[o + 1] = maxRB;
+        }
+      }
+    }
+
+    // Tight crop of transparent product
+    let minX = width, maxX = 0, minY = height, maxY = 0;
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        if (data[(y * width + x) * 4 + 3] > 24) {
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+        }
+      }
+    }
+
+    const cW = Math.max(1, maxX - minX + 1);
+    const cH = Math.max(1, maxY - minY + 1);
+    const croppedBuf = await sharp(data, { raw: { width, height, channels: 4 } })
+      .extract({ left: minX, top: minY, width: cW, height: cH })
+      .resize(272, 272, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
+      .png()
+      .toBuffer();
+
+    await sharp({
+      create: { width: 320, height: 320, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } },
+    })
+      .composite([{ input: croppedBuf, gravity: 'center' }])
+      .png({ compressionLevel: 8 })
+      .toFile(path.join(PIECES_OUT, destFile));
+
+    console.log(`Chroma packshot saved (${mode}): ${destFile}`);
+  }
+}
+
 async function cropGarmentDetail(srcPath, destFile, region) {
   const meta = await sharp(srcPath).metadata();
   const left = Math.round(meta.width * region.x);
@@ -618,23 +720,38 @@ async function main() {
     await copySquarePiece(src, dest);
   }
 
+  // Standalone chroma-key 2x2 product packshot sheets -> transparent 320x320 PNGs
+  const packshotSheets = [
+    ['packshots_green_01_1796276437552.jpg', 'green', {
+      TL: 'm1-trousers.png',
+      TR: 'm1-shirt.png',
+      BL: 'm1-folio.png',
+      BR: 'g4-shoes.png',
+    }],
+    ['packshots_blue_01_1796276536058.jpg', 'blue', {
+      TL: 'g4-dress.png',
+      TR: 'g4-bow.png',
+      BL: 'm4-overshirt.png',
+      BR: 'b3-cardigan.png',
+    }],
+    ['packshots_green_02_1796276648623.jpg', 'green', {
+      TL: 'm2-jacket.png',
+      TR: 'm2-trousers.png',
+      BL: 'm2-shirt.png',
+      BR: 'm4-tee.png',
+    }],
+  ];
+  for (const [src, mode, map] of packshotSheets) {
+    await sliceChromaPackshotGrid(src, mode, map);
+  }
+
   const crops = [
-    // Men 1 (Cream linen double-breasted suit)
-    [path.join(MODELS_OUT, 'look-m1-hero.png'), 'm1-trousers.png', { x: 0.15, y: 0.56, w: 0.70, h: 0.34 }],
-    [path.join(MODELS_OUT, 'look-m1-hero.png'), 'm1-shirt.png', { x: 0.25, y: 0.14, w: 0.50, h: 0.18 }],
-    [path.join(MODELS_OUT, 'look-m1-hero.png'), 'm1-folio.png', { x: 0.10, y: 0.42, w: 0.34, h: 0.18 }],
-    // Men 2 (Midnight shawl-lapel tuxedo)
-    [path.join(MODELS_OUT, 'look-m2-hero.png'), 'm2-jacket.png', { x: 0.14, y: 0.20, w: 0.72, h: 0.34 }],
-    [path.join(MODELS_OUT, 'look-m2-hero.png'), 'm2-trousers.png', { x: 0.18, y: 0.54, w: 0.64, h: 0.34 }],
-    [path.join(MODELS_OUT, 'look-m2-hero.png'), 'm2-shirt.png', { x: 0.32, y: 0.17, w: 0.36, h: 0.18 }],
     // Men 3 (Camel cashmere overcoat & charcoal knit)
     [path.join(MODELS_OUT, 'look-m3-hero.png'), 'm3-coat.png', { x: 0.12, y: 0.24, w: 0.76, h: 0.42 }],
     [path.join(MODELS_OUT, 'look-m3-hero.png'), 'm3-knit.png', { x: 0.34, y: 0.15, w: 0.32, h: 0.16 }],
     [path.join(MODELS_OUT, 'look-m3-hero.png'), 'm3-trousers.png', { x: 0.20, y: 0.58, w: 0.60, h: 0.30 }],
     [path.join(MODELS_OUT, 'look-m3-hero.png'), 'm3-boots.png', { x: 0.22, y: 0.80, w: 0.56, h: 0.19 }],
     // Men 4 (Olive suede safari overshirt & stone trousers)
-    [path.join(MODELS_OUT, 'look-m4-hero.png'), 'm4-overshirt.png', { x: 0.12, y: 0.20, w: 0.76, h: 0.36 }],
-    [path.join(MODELS_OUT, 'look-m4-hero.png'), 'm4-tee.png', { x: 0.32, y: 0.20, w: 0.36, h: 0.22 }],
     [path.join(MODELS_OUT, 'look-m4-hero.png'), 'm4-trousers.png', { x: 0.18, y: 0.54, w: 0.64, h: 0.34 }],
     // Men 5 (Sand mandarin-collar linen tunic & espresso trousers)
     [path.join(MODELS_OUT, 'look-m5-hero.png'), 'm5-tunic.png', { x: 0.14, y: 0.18, w: 0.72, h: 0.34 }],
@@ -651,7 +768,6 @@ async function main() {
     [path.join(MODELS_OUT, 'look-b2-walk.png'), 'woven-belt.png', { x: 0.26, y: 0.42, w: 0.46, h: 0.12 }],
     [path.join(MODELS_OUT, 'look-b2-walk.png'), 'b2-shoes.png', { x: 0.18, y: 0.82, w: 0.64, h: 0.17 }],
     // Boys 3 (Sage cable-knit cardigan & biscuit chinos)
-    [path.join(MODELS_OUT, 'look-b3-hero.png'), 'b3-cardigan.png', { x: 0.14, y: 0.22, w: 0.72, h: 0.34 }],
     [path.join(MODELS_OUT, 'look-b3-hero.png'), 'b3-shirt.png', { x: 0.32, y: 0.18, w: 0.36, h: 0.20 }],
     [path.join(MODELS_OUT, 'look-b3-hero.png'), 'b3-chinos.png', { x: 0.18, y: 0.54, w: 0.64, h: 0.32 }],
     [path.join(MODELS_OUT, 'look-b3-hero.png'), 'b3-shoes.png', { x: 0.16, y: 0.82, w: 0.68, h: 0.17 }],
@@ -679,10 +795,6 @@ async function main() {
     [path.join(MODELS_OUT, 'look-g3-hero.png'), 'g3-knit.png', { x: 0.32, y: 0.18, w: 0.36, h: 0.18 }],
     [path.join(MODELS_OUT, 'look-g3-hero.png'), 'plaid-skirt.png', { x: 0.18, y: 0.58, w: 0.64, h: 0.16 }],
     [path.join(MODELS_OUT, 'look-g3-hero.png'), 'brown-loafers.png', { x: 0.20, y: 0.82, w: 0.60, h: 0.17 }],
-    // Girls 4 (Emerald silk-velvet puff-sleeve evening dress)
-    [path.join(MODELS_OUT, 'look-g4-hero.png'), 'g4-dress.png', { x: 0.14, y: 0.24, w: 0.72, h: 0.48 }],
-    [path.join(MODELS_OUT, 'look-g4-hero.png'), 'g4-bow.png', { x: 0.24, y: 0.02, w: 0.52, h: 0.18 }],
-    [path.join(MODELS_OUT, 'look-g4-hero.png'), 'g4-shoes.png', { x: 0.16, y: 0.82, w: 0.68, h: 0.17 }],
     // Girls 5 (Powder-blue bouclé tweed jacket & ivory culottes)
     [path.join(MODELS_OUT, 'look-g5-hero.png'), 'g5-jacket.png', { x: 0.14, y: 0.20, w: 0.72, h: 0.30 }],
     [path.join(MODELS_OUT, 'look-g5-hero.png'), 'g5-blouse.png', { x: 0.32, y: 0.18, w: 0.36, h: 0.16 }],
