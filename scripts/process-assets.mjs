@@ -267,20 +267,73 @@ async function cutoutChromaKeyGreen(srcPath, destPath, opts = {}) {
   const alphaArr = new Uint8Array(total);
 
   // 1. Soft-alpha chroma key
-  for (let i = 0; i < total; i++) {
-    const o = i * 4;
-    const r = data[o];
-    const g = data[o + 1];
-    const b = data[o + 2];
-    const maxRB = Math.max(r, b);
-    const greenExcess = g - maxRB;
+  const shoeZoneY = Math.floor(height * 0.83);
+  for (let y = 0; y < height; y++) {
+    const inPatentShoeZone = Boolean(opts.protectPatentShoes && y >= shoeZoneY);
+    for (let x = 0; x < width; x++) {
+      const i = y * width + x;
+      const o = i * 4;
+      const r = data[o];
+      const g = data[o + 1];
+      const b = data[o + 2];
+      const maxRB = Math.max(r, b);
+      const greenExcess = g - maxRB;
 
-    if (greenExcess >= 52 && g >= 70) {
-      alphaArr[i] = 0;
-    } else if (greenExcess > 18 && g >= 55) {
-      alphaArr[i] = Math.round((255 * (52 - greenExcess)) / (52 - 18));
-    } else {
-      alphaArr[i] = 255;
+      if (inPatentShoeZone) {
+        if (greenExcess >= 75 && g >= 120) {
+          alphaArr[i] = 0;
+        } else if (greenExcess > 52 && g >= 105) {
+          alphaArr[i] = Math.round((255 * (75 - greenExcess)) / (75 - 52));
+        } else {
+          alphaArr[i] = 255;
+        }
+      } else if (greenExcess >= 52 && g >= 70) {
+        alphaArr[i] = 0;
+      } else if (greenExcess > 18 && g >= 55) {
+        alphaArr[i] = Math.round((255 * (52 - greenExcess)) / (52 - 18));
+      } else {
+        alphaArr[i] = 255;
+      }
+    }
+  }
+
+  // Border-seeded BFS to restore any enclosed specular reflections inside patent shoes
+  if (opts.protectPatentShoes) {
+    const bgReachable = new Uint8Array(total);
+    const q = new Int32Array(total);
+    let qHead = 0;
+    let qTail = 0;
+    const enqueue = (idx) => {
+      if (alphaArr[idx] < 255 && !bgReachable[idx]) {
+        bgReachable[idx] = 1;
+        q[qTail++] = idx;
+      }
+    };
+    for (let x = 0; x < width; x++) {
+      enqueue(x);
+      enqueue((height - 1) * width + x);
+    }
+    for (let y = 0; y < height; y++) {
+      enqueue(y * width);
+      enqueue(y * width + (width - 1));
+    }
+    while (qHead < qTail) {
+      const cur = q[qHead++];
+      const x = cur % width;
+      const y = (cur - x) / width;
+      if (x > 0) enqueue(cur - 1);
+      if (x < width - 1) enqueue(cur + 1);
+      if (y > 0) enqueue(cur - width);
+      if (y < height - 1) enqueue(cur + width);
+    }
+    for (let y = shoeZoneY; y < height; y++) {
+      const row = y * width;
+      for (let x = 0; x < width; x++) {
+        const i = row + x;
+        if (alphaArr[i] < 255 && !bgReachable[i]) {
+          alphaArr[i] = 255;
+        }
+      }
     }
   }
 
@@ -682,14 +735,14 @@ async function main() {
 
   const baseModels = [
     ['look_m1_green_1796247374099.jpg', 'look-m1-hero.png', { mode: 'green' }],
-    ['look_m2_green_1796273227510.jpg', 'look-m2-hero.png', { mode: 'green' }],
+    ['look_m2_green_1796273227510.jpg', 'look-m2-hero.png', { mode: 'green', protectPatentShoes: true }],
     ['look_m3_green_1796273255025.jpg', 'look-m3-hero.png', { mode: 'green' }],
     ['look_m4_blue_1796273345265.jpg', 'look-m4-hero.png', { mode: 'blue' }],
     ['look_m5_green_1796273199060.jpg', 'look-m5-hero.png', { mode: 'green' }],
     ['look_b1_green_1796273144452.jpg', 'look-b1-hero.png', { mode: 'green' }],
     ['look_b2_green_jpg_1796273082793.jpg', 'look-b2-walk.png', { mode: 'green' }],
     ['look_b3_blue_1796273371530.jpg', 'look-b3-hero.png', { mode: 'blue' }],
-    ['look_b4_green_1796273282701.jpg', 'look-b4-hero.png', { mode: 'green' }],
+    ['look_b4_green_1796273282701.jpg', 'look-b4-hero.png', { mode: 'green', protectPatentShoes: true }],
     ['look_b5_green_1796273309067.jpg', 'look-b5-hero.png', { mode: 'green' }],
     ['look_g1_green_1796247333034.jpg', 'look-g1-hero.png', { mode: 'green' }],
     ['look_g2_green_1796273116458.jpg', 'look-g2-hero.png', { mode: 'green' }],
