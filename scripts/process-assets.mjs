@@ -770,23 +770,25 @@ async function main() {
       BL: 'b3-shoes.png',
       BR: 'b4-jacket.png',
     }],
+    ['packshots_green_08_1796295569605.jpg', 'green', {
+      TL: 'b4-trousers.png',
+      TR: 'b4-bowtie.png',
+      BL: 'b4-shoes.png',
+      BR: 'b5-bomber.png',
+    }],
+    ['packshots_green_09_1796295725345.jpg', 'green', {
+      TL: 'b5-henley.png',
+      TR: 'b5-trousers.png',
+      BL: 'b5-shoes.png',
+      BR: 'ivory-tulle-dress.png',
+    }],
   ];
   for (const [src, mode, map] of packshotSheets) {
     await sliceChromaPackshotGrid(src, mode, map);
   }
 
   const crops = [
-    // Boys 4 (Burgundy velvet junior dinner tuxedo)
-    [path.join(MODELS_OUT, 'look-b4-hero.png'), 'b4-trousers.png', { x: 0.18, y: 0.54, w: 0.64, h: 0.32 }],
-    [path.join(MODELS_OUT, 'look-b4-hero.png'), 'b4-bowtie.png', { x: 0.34, y: 0.18, w: 0.32, h: 0.14 }],
-    [path.join(MODELS_OUT, 'look-b4-hero.png'), 'b4-shoes.png', { x: 0.16, y: 0.82, w: 0.68, h: 0.17 }],
-    // Boys 5 (Camel suede bomber & charcoal twill set)
-    [path.join(MODELS_OUT, 'look-b5-hero.png'), 'b5-bomber.png', { x: 0.14, y: 0.22, w: 0.72, h: 0.34 }],
-    [path.join(MODELS_OUT, 'look-b5-hero.png'), 'b5-henley.png', { x: 0.32, y: 0.20, w: 0.36, h: 0.22 }],
-    [path.join(MODELS_OUT, 'look-b5-hero.png'), 'b5-trousers.png', { x: 0.18, y: 0.54, w: 0.64, h: 0.32 }],
-    [path.join(MODELS_OUT, 'look-b5-hero.png'), 'b5-shoes.png', { x: 0.16, y: 0.82, w: 0.68, h: 0.17 }],
     // Girls 1 (Ivory embroidered tulle occasion dress)
-    [path.join(MODELS_OUT, 'look-g1-hero.png'), 'ivory-tulle-dress.png', { x: 0.14, y: 0.30, w: 0.72, h: 0.46 }],
     [path.join(MODELS_OUT, 'look-g1-hero.png'), 'pearl-headband.png', { x: 0.26, y: 0.02, w: 0.48, h: 0.18 }],
     [path.join(MODELS_OUT, 'look-g1-hero.png'), 'g1-sash.png', { x: 0.26, y: 0.38, w: 0.48, h: 0.14 }],
     [path.join(MODELS_OUT, 'look-g1-hero.png'), 'champagne-flats.png', { x: 0.08, y: 0.82, w: 0.84, h: 0.17 }],
