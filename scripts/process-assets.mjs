@@ -746,33 +746,37 @@ async function main() {
       BL: 'm5-trousers.png',
       BR: 'm5-shoes.png',
     }],
+    ['packshots_green_04_1796287707011.jpg', 'green', {
+      TL: 'm3-coat.png',
+      TR: 'm3-knit.png',
+      BL: 'm3-trousers.png',
+      BR: 'm3-boots.png',
+    }],
+    ['packshots_green_05_1796287818701.jpg', 'green', {
+      TL: 'junior-navy-blazer.png',
+      TR: 'b1-shirt.png',
+      BL: 'ivory-chinos.png',
+      BR: 'b1-shoes.png',
+    }],
+    ['packshots_green_06_1796287936531.jpg', 'green', {
+      TL: 'ivory-linen-shirt.png',
+      TR: 'sand-linen-trousers.png',
+      BL: 'woven-belt.png',
+      BR: 'b2-shoes.png',
+    }],
+    ['packshots_green_07_1796288045521.jpg', 'green', {
+      TL: 'b3-shirt.png',
+      TR: 'b3-chinos.png',
+      BL: 'b3-shoes.png',
+      BR: 'b4-jacket.png',
+    }],
   ];
   for (const [src, mode, map] of packshotSheets) {
     await sliceChromaPackshotGrid(src, mode, map);
   }
 
   const crops = [
-    // Men 3 (Camel cashmere overcoat & charcoal knit)
-    [path.join(MODELS_OUT, 'look-m3-hero.png'), 'm3-coat.png', { x: 0.12, y: 0.24, w: 0.76, h: 0.42 }],
-    [path.join(MODELS_OUT, 'look-m3-hero.png'), 'm3-knit.png', { x: 0.34, y: 0.15, w: 0.32, h: 0.16 }],
-    [path.join(MODELS_OUT, 'look-m3-hero.png'), 'm3-trousers.png', { x: 0.20, y: 0.58, w: 0.60, h: 0.30 }],
-    [path.join(MODELS_OUT, 'look-m3-hero.png'), 'm3-boots.png', { x: 0.22, y: 0.80, w: 0.56, h: 0.19 }],
-    // Boys 1 (Navy crested blazer & ivory chinos)
-    [path.join(MODELS_OUT, 'look-b1-hero.png'), 'junior-navy-blazer.png', { x: 0.20, y: 0.20, w: 0.60, h: 0.36 }],
-    [path.join(MODELS_OUT, 'look-b1-hero.png'), 'b1-shirt.png', { x: 0.32, y: 0.22, w: 0.36, h: 0.20 }],
-    [path.join(MODELS_OUT, 'look-b1-hero.png'), 'ivory-chinos.png', { x: 0.18, y: 0.55, w: 0.62, h: 0.34 }],
-    [path.join(MODELS_OUT, 'look-b1-hero.png'), 'b1-shoes.png', { x: 0.18, y: 0.82, w: 0.64, h: 0.17 }],
-    // Boys 2 (Ivory linen celebration set)
-    [path.join(MODELS_OUT, 'look-b2-walk.png'), 'ivory-linen-shirt.png', { x: 0.22, y: 0.20, w: 0.56, h: 0.26 }],
-    [path.join(MODELS_OUT, 'look-b2-walk.png'), 'sand-linen-trousers.png', { x: 0.18, y: 0.48, w: 0.64, h: 0.38 }],
-    [path.join(MODELS_OUT, 'look-b2-walk.png'), 'woven-belt.png', { x: 0.26, y: 0.42, w: 0.46, h: 0.12 }],
-    [path.join(MODELS_OUT, 'look-b2-walk.png'), 'b2-shoes.png', { x: 0.18, y: 0.82, w: 0.64, h: 0.17 }],
-    // Boys 3 (Sage cable-knit cardigan & biscuit chinos)
-    [path.join(MODELS_OUT, 'look-b3-hero.png'), 'b3-shirt.png', { x: 0.32, y: 0.18, w: 0.36, h: 0.20 }],
-    [path.join(MODELS_OUT, 'look-b3-hero.png'), 'b3-chinos.png', { x: 0.18, y: 0.54, w: 0.64, h: 0.32 }],
-    [path.join(MODELS_OUT, 'look-b3-hero.png'), 'b3-shoes.png', { x: 0.16, y: 0.82, w: 0.68, h: 0.17 }],
     // Boys 4 (Burgundy velvet junior dinner tuxedo)
-    [path.join(MODELS_OUT, 'look-b4-hero.png'), 'b4-jacket.png', { x: 0.14, y: 0.22, w: 0.72, h: 0.34 }],
     [path.join(MODELS_OUT, 'look-b4-hero.png'), 'b4-trousers.png', { x: 0.18, y: 0.54, w: 0.64, h: 0.32 }],
     [path.join(MODELS_OUT, 'look-b4-hero.png'), 'b4-bowtie.png', { x: 0.34, y: 0.18, w: 0.32, h: 0.14 }],
     [path.join(MODELS_OUT, 'look-b4-hero.png'), 'b4-shoes.png', { x: 0.16, y: 0.82, w: 0.68, h: 0.17 }],
